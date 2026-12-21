@@ -52,11 +52,11 @@ prompt_port() {
 
 prompt_landing_host() {
   detected_host=""
-  if command -v curl >/dev/null 2>&1; then
-    detected_host=$(curl -4fsS --max-time 5 https://api.ipify.org 2>/dev/null || true)
-  fi
-  if [ -z "$detected_host" ] && command -v wget >/dev/null 2>&1; then
-    detected_host=$(wget -qO- -T 5 https://api.ipify.org 2>/dev/null || true)
+  if [ -n "${SSH_CONNECTION:-}" ]; then
+    set -- $SSH_CONNECTION
+    if [ "$#" -eq 4 ]; then
+      detected_host=$3
+    fi
   fi
 
   case "$detected_host" in
@@ -69,7 +69,7 @@ prompt_landing_host() {
     host_value=$LANDING_HOST
   elif [ -n "$detected_host" ]; then
     host_value=$detected_host
-    printf "已自动检测本机公网地址：%s\n" "$host_value"
+    printf "已读取本次 SSH 连接的落地机入站地址：%s\n" "$host_value"
   else
     printf "请输入落地机公网 IPv4 地址或域名："
     IFS= read -r host_value || {
