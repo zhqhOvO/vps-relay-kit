@@ -1,4 +1,4 @@
-# ss-landing-relay-setup
+# vps-relay-kit
 
 线路机中转、落地机出站的一键部署脚本，直接在两台 Linux VPS 上完成配置。
 
