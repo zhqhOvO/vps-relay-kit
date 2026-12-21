@@ -51,8 +51,25 @@ prompt_port() {
 }
 
 prompt_landing_host() {
+  detected_host=""
+  if command -v curl >/dev/null 2>&1; then
+    detected_host=$(curl -4fsS --max-time 5 https://api.ipify.org 2>/dev/null || true)
+  fi
+  if [ -z "$detected_host" ] && command -v wget >/dev/null 2>&1; then
+    detected_host=$(wget -qO- -T 5 https://api.ipify.org 2>/dev/null || true)
+  fi
+
+  case "$detected_host" in
+    ""|*[!0-9.]*)
+      detected_host=""
+      ;;
+  esac
+
   if [ -n "${LANDING_HOST:-}" ]; then
     host_value=$LANDING_HOST
+  elif [ -n "$detected_host" ]; then
+    host_value=$detected_host
+    printf "已自动检测本机公网地址：%s\n" "$host_value"
   else
     printf "请输入落地机公网 IPv4 地址或域名："
     IFS= read -r host_value || {
@@ -74,47 +91,14 @@ prompt_landing_host() {
   LANDING_HOST=$host_value
 }
 
-restore_tty() {
-  if [ -n "${tty_settings:-}" ]; then
-    stty "$tty_settings" 2>/dev/null || true
-    tty_settings=""
+generate_shared_password() {
+  if [ ! -r /dev/urandom ] || ! command -v od >/dev/null 2>&1 || ! command -v tr >/dev/null 2>&1; then
+    echo "无法生成随机密码，系统缺少 /dev/urandom、od 或 tr。" >&2
+    exit 1
   fi
-}
-
-read_shared_password() {
-  if [ -z "${SS_PASSWORD:-}" ]; then
-    if [ ! -t 0 ]; then
-      echo "无交互终端时，请通过环境变量 SS_PASSWORD 提供密码。" >&2
-      exit 1
-    fi
-
-    printf "请输入两端共用的 SS 密码（至少 32 位，仅字母、数字、_ 或 -）："
-    tty_settings=$(stty -g) || {
-      echo "无法读取终端设置。" >&2
-      exit 1
-    }
-    trap 'restore_tty' 0
-    trap 'exit 1' HUP INT TERM
-    stty -echo
-    if ! IFS= read -r SS_PASSWORD; then
-      restore_tty
-      printf "\n"
-      echo "无法读取密码。" >&2
-      exit 1
-    fi
-    restore_tty
-    trap - 0 HUP INT TERM
-    printf "\n"
-  fi
-
-  case "$SS_PASSWORD" in
-    ""|*[!A-Za-z0-9_-]*)
-      echo "密码只能包含字母、数字、下划线和连字符。" >&2
-      exit 1
-      ;;
-  esac
-  if [ "${#SS_PASSWORD}" -lt 32 ]; then
-    echo "SS 密码至少需要 32 位。" >&2
+  SS_PASSWORD=$(od -An -N32 -tx1 /dev/urandom | tr -d '[:space:]')
+  if [ "${#SS_PASSWORD}" -ne 64 ]; then
+    echo "随机密码生成失败。" >&2
     exit 1
   fi
 }
@@ -150,7 +134,7 @@ setup_landing_server() {
   LANDING_SS_PORT=$PORT_RESULT
   prompt_port RELAY_VLESS_PORT "中转机 VLESS 入站端口" "8443" "${RELAY_VLESS_PORT:-}"
   RELAY_VLESS_PORT=$PORT_RESULT
-  read_shared_password
+  generate_shared_password
   install_landing_server
 
   config_dir=${LANDING_CONFIG%/*}
@@ -219,6 +203,7 @@ EOF
   fi
 
   echo "落地机 SS 已启动，监听 TCP 端口 $LANDING_SS_PORT。"
+  printf "\n已自动生成两端共用的 SS 密码，请复制保存，稍后在中转机提示时粘贴：\n%s\n\n" "$SS_PASSWORD"
 }
 
 emit_relay_setup() {
