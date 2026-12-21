@@ -51,25 +51,8 @@ prompt_port() {
 }
 
 prompt_landing_host() {
-  detected_host=""
-  if [ -n "${SSH_CONNECTION:-}" ]; then
-    set -- $SSH_CONNECTION
-    if [ "$#" -eq 4 ]; then
-      detected_host=$3
-    fi
-  fi
-
-  case "$detected_host" in
-    ""|*[!0-9.]*)
-      detected_host=""
-      ;;
-  esac
-
   if [ -n "${LANDING_HOST:-}" ]; then
     host_value=$LANDING_HOST
-  elif [ -n "$detected_host" ]; then
-    host_value=$detected_host
-    printf "已读取本次 SSH 连接的落地机入站地址：%s\n" "$host_value"
   else
     printf "请输入落地机公网 IPv4 地址或域名："
     IFS= read -r host_value || {
